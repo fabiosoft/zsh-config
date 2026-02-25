@@ -15,4 +15,7 @@ export PATH="$HOME/.antigravity/antigravity/bin:$PATH"
 # Warp terminal (if needed)
 # export PATH="/Applications/Warp.app/Contents/Resources/bin:$PATH"
 
-# Add other paths below as needed
+# ranger CLI 
+#export EDITOR=/usr/bin/nano
+export EDITOR="/usr/local/bin/code --wait"
+export VISUAL="$EDITOR"
