@@ -1,0 +1,27 @@
+# Local machine-specific configuration
+# Contains API keys, work-specific settings, temporary configs
+local.zsh
+
+# Zsh completion cache
+.zcompdump*
+
+# Backup files
+*.backup
+*~
+*.bak
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Editor files
+.vscode/
+.idea/
+*.sublime-*
+
+# Temporary files
+*.tmp
+*.temp
