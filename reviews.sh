@@ -8,6 +8,13 @@ W_AUTHOR=20
 W_CREATED=20
 W_URL=70
 
+# Time unit lengths in seconds, used to render "about N units ago".
+MINUTE=60
+HOUR=$((60 * MINUTE))
+DAY=$((24 * HOUR))
+MONTH=$((30 * DAY))
+YEAR=$((365 * DAY))
+
 # Print a single PR row from a TSV line: title \t author \t url \t createdAt.
 print_pr_row() {
     local title author url created
@@ -19,16 +26,16 @@ print_pr_row() {
     now=$(date +"%s")
     secs=$(( now - ago ))
 
-    if [ "$secs" -lt 3600 ]; then
-        value=$(( secs / 60 ));        unit="minute"
-    elif [ "$secs" -lt 86400 ]; then
-        value=$(( secs / 3600 ));      unit="hour"
-    elif [ "$secs" -lt 2592000 ]; then
-        value=$(( secs / 86400 ));     unit="day"
-    elif [ "$secs" -lt 31536000 ]; then
-        value=$(( secs / 2592000 ));   unit="month"
+    if [ "$secs" -lt "$HOUR" ]; then
+        value=$(( secs / MINUTE )); unit="minute"
+    elif [ "$secs" -lt "$DAY" ]; then
+        value=$(( secs / HOUR ));   unit="hour"
+    elif [ "$secs" -lt "$MONTH" ]; then
+        value=$(( secs / DAY ));    unit="day"
+    elif [ "$secs" -lt "$YEAR" ]; then
+        value=$(( secs / MONTH ));  unit="month"
     else
-        value=$(( secs / 31536000 ));  unit="year"
+        value=$(( secs / YEAR ));   unit="year"
     fi
 
     [ "$value" -ne 1 ] && unit="${unit}s"
@@ -42,8 +49,9 @@ print_pr_row() {
 }
 
 # Print a titled table for the PRs matching a gh search query.
+# $3 is an optional jq `select(...)` filter applied to each PR.
 print_pr_table() {
-    local section="$1" search="$2"
+    local section="$1" search="$2" filter="${3:-true}"
 
     printf "\n\033[1;33m%s\033[0m\n" "$section"
     printf "\033[1;90m%-${W_TITLE}s  %-${W_AUTHOR}s %-${W_CREATED}s  %s\033[0m\n" \
@@ -51,9 +59,9 @@ print_pr_table() {
 
     local rows
     rows=$(gh pr list \
-        --search "$search" \
-        --json title,url,createdAt,author \
-        | jq -r '.[] | [.title, .author.login, .url, .createdAt] | @tsv')
+        --search "$search" --limit 100 \
+        --json title,url,createdAt,author,reviewRequests,reviewDecision \
+        | jq -r ".[] | select($filter) | [.title, .author.login, .url, .createdAt] | @tsv")
 
     if [ -z "$rows" ]; then
         printf "\033[90m  no pull requests\033[0m\n"
@@ -66,4 +74,9 @@ print_pr_table() {
 }
 
 print_pr_table "PR WAITING FOR MY REVIEW" "review-requested:@me is:open"
-print_pr_table "PR NEEDING REVIEW" "is:open is:pr review:required -author:@me"
+
+# "Needing review": every open PR (not mine) not yet approved or changed.
+# review:required alone misses PRs with empty reviewDecision (the repo doesn't
+# enforce required reviews), so filter on reviewDecision directly instead.
+print_pr_table "PR NEEDING REVIEW" "is:open is:pr -author:@me" \
+    '.reviewDecision != "APPROVED" and .reviewDecision != "CHANGES_REQUESTED"'
