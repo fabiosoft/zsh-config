@@ -2,6 +2,9 @@
 
 # gh - list PRs needing review, grouped in tables.
 
+# My GitHub login, used to skip PRs I have already reviewed.
+ME=$(gh api user --jq .login)
+
 # Column widths for the table layout.
 W_TITLE=50
 W_AUTHOR=20
@@ -17,8 +20,11 @@ YEAR=$((365 * DAY))
 
 # Print a single PR row from a TSV line: title \t author \t url \t createdAt.
 print_pr_row() {
-    local title author url created
-    IFS=$'\t' read -r title author url created <<< "$1"
+    local title author url created is_draft
+    IFS=$'\t' read -r title author url created is_draft <<< "$1"
+
+    # Mark drafts while still listing them.
+    [ "$is_draft" = "true" ] && title="[DRAFT] $title"
 
     # time ago (mac + linux)
     local ago now secs created_str unit value
@@ -60,8 +66,8 @@ print_pr_table() {
     local rows
     rows=$(gh pr list \
         --search "$search" --limit 100 \
-        --json title,url,createdAt,author,reviewRequests,reviewDecision \
-        | jq -r ".[] | select($filter) | [.title, .author.login, .url, .createdAt] | @tsv")
+        --json title,url,createdAt,author,reviewRequests,reviewDecision,latestReviews,isDraft \
+        | jq -r --arg me "$ME" ".[] | select($filter) | [.title, .author.login, .url, .createdAt, (.isDraft | tostring)] | @tsv")
 
     if [ -z "$rows" ]; then
         printf "\033[90m  no pull requests\033[0m\n"
@@ -75,8 +81,10 @@ print_pr_table() {
 
 print_pr_table "PR WAITING FOR MY REVIEW" "review-requested:@me is:open"
 
-# "Needing review": every open PR (not mine) not yet approved or changed.
+# "Needing review": every open PR (not mine) not yet approved or changed, and
+# that I have not already reviewed myself.
 # review:required alone misses PRs with empty reviewDecision (the repo doesn't
 # enforce required reviews), so filter on reviewDecision directly instead.
 print_pr_table "PR NEEDING REVIEW" "is:open is:pr -author:@me" \
-    '.reviewDecision != "APPROVED" and .reviewDecision != "CHANGES_REQUESTED"'
+    '.reviewDecision != "APPROVED" and .reviewDecision != "CHANGES_REQUESTED"
+     and (any((.latestReviews // [])[]; .author.login == $me) | not)'
